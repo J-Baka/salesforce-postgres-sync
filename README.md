@@ -3,6 +3,8 @@
 Copies Salesforce record changes into Postgres about a second after they happen, shows them on a live
 dashboard, and can send edits back.
 
+Live dashboard: https://jbaka-salesforce-sync.fly.dev
+
 ```
 Salesforce ── change events (gRPC, Avro) ──> Node worker ── one transaction ──> Postgres
      ^                                          │   └── server-sent events ──> dashboard
