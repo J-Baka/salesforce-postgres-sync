@@ -11,7 +11,8 @@ primary_region = "sjc" # San Jose, next to Supabase in us-west-1
   PORT = "8080"
   SF_AUTH = "client-credentials"
   DATABASE_SSL = "require"
-  # Secrets (fly secrets set): DATABASE_URL, SF_MY_DOMAIN, SF_CLIENT_ID, SF_CLIENT_SECRET, optional WRITE_TOKEN
+  SF_MY_DOMAIN = "https://orgfarm-fa21b82e8b-dev-ed.develop.my.salesforce.com"
+  # Secrets (fly secrets set): DATABASE_URL, SF_CLIENT_ID, SF_CLIENT_SECRET, optional WRITE_TOKEN
 
 # On stop, the worker finishes storing the batch in progress.
 kill_signal = "SIGTERM"
