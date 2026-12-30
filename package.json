@@ -1,0 +1,23 @@
+{
+  "name": "salesforce-postgres-sync",
+  "version": "0.1.0",
+  "description": "Streams Salesforce Change Data Capture events into Postgres in real time over the Pub/Sub API.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --env-file-if-exists=.env src/index.js",
+    "migrate": "node --env-file-if-exists=.env src/migrate.js",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "dependencies": {
+    "@grpc/grpc-js": "^1.14.7",
+    "@grpc/proto-loader": "^0.8.1",
+    "avsc": "^5.7.10",
+    "fastify": "^5.12.10",
+    "pg": "^8.23.1"
+  }
+}

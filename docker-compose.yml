@@ -1,0 +1,21 @@
+# Local Postgres, same major version as Supabase.
+#   docker compose up -d --wait
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: sync
+      POSTGRES_PASSWORD: sync
+      POSTGRES_DB: sync
+    ports:
+      - "127.0.0.1:5434:5432" # 5433 is used by the docgen service
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sync -d sync"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:
