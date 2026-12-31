@@ -5,6 +5,7 @@ import { EditError } from './writeback.js';
 
 const MAX_VIEWERS = 50;
 const page = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+const font = await readFile(new URL('../public/archivo.woff2', import.meta.url));
 
 const sha = (s) => createHash('sha256').update(s).digest();
 const sameToken = (given, expected) => timingSafeEqual(sha(given), sha(expected));
@@ -21,8 +22,11 @@ export function createServer({ store, sync, writeback, topic, objects, writeToke
   });
 
   app.get('/', (req, reply) => reply
-    .header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; frame-ancestors 'none'")
+    .header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; font-src 'self'; base-uri 'none'; frame-ancestors 'none'")
     .type('text/html').send(page));
+
+  app.get('/archivo.woff2', (req, reply) => reply
+    .header('cache-control', 'public, max-age=31536000, immutable').type('font/woff2').send(font));
 
   // Healthy means the process is up. Salesforce being unreachable is reported, not failed:
   // restarting the machine wouldn't fix it, and the worker already retries.

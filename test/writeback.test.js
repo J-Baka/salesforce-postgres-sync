@@ -79,6 +79,17 @@ test('bad edits are refused before they are queued', async () => {
   await assert.rejects(writeback.queueEdit({ entity: 'User', recordId: ID, changes: { Phone: '1' } }), EditError);
 });
 
+test('the page and its font are served', async () => {
+  const { app } = createServer({ store, sync: { status: { state: 'live' } }, writeback, topic: 't', objects: ['Account'], writeToken: '' });
+  const page = await app.inject('/');
+  assert.equal(page.statusCode, 200);
+  assert.match(page.headers['content-security-policy'], /font-src 'self'/);
+  const font = await app.inject('/archivo.woff2');
+  assert.equal(font.headers['content-type'], 'font/woff2');
+  assert.equal(font.rawPayload.subarray(0, 4).toString(), 'wOF2');
+  await app.close();
+});
+
 test('the edit endpoint needs the token, and is off without one', async () => {
   const sync = { status: { state: 'live' } };
   const post = async (writeToken, auth) => {

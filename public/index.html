@@ -3,79 +3,146 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Salesforce to Postgres</title>
-<link rel="icon" href="data:,">
+<title>Salesforce to Postgres, live</title>
+<meta name="description" content="Watch Salesforce record changes arrive in a Postgres database in real time.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23a9d8f5' d='M0 0h16v32H0z'/%3E%3Cpath fill='%23213f5e' d='M16 0h16v32H16z'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23ffc53d'/%3E%3C/svg%3E">
+<link rel="preload" href="/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+  @font-face { font-family: Archivo; src: url(/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+  /* Sky is Salesforce and slate is Postgres, everywhere on the page. Amber is a change on its way. */
   :root {
     color-scheme: light dark;
-    --bg: light-dark(#f6f7f5, #131614); --panel: light-dark(#fff, #1b1f1d); --line: light-dark(#dde1dc, #2e3431);
-    --text: light-dark(#1a201c, #e6eae7); --muted: light-dark(#5c665f, #98a39c); --accent: light-dark(#11664a, #5cc79c);
-    --create: light-dark(#11664a, #5cc79c); --update: light-dark(#7a5200, #e0b04f); --delete: light-dark(#a3281f, #f08a80);
-    --flash: light-dark(#dff2e8, #203a2f);
+    --sky: light-dark(#a9d8f5, #1c5478); --on-sky: light-dark(#0c2c44, #e4f4fe);
+    --slate: light-dark(#213f5e, #152a40); --on-slate: #eaf2fa;
+    --amber: #ffc53d;
+    --page: light-dark(#f2f6f9, #0c1722); --raised: light-dark(#fff, #132333); --line: light-dark(#d3dee7, #26394b);
+    --text: light-dark(#122434, #e3ecf4); --muted: light-dark(#4d6274, #9ab0c3); --link: light-dark(#0f5c8e, #8accf2);
+    --good: light-dark(#0b6b4b, #6fd3a8); --bad: light-dark(#a92b22, #ff9d93);
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
-  header, main { max-width: 1240px; margin: 0 auto; padding: 0 20px; }
-  header { padding-top: 28px; }
-  h1 { font-size: 24px; margin: 0; letter-spacing: -.01em; text-wrap: balance; }
-  h2 { font-size: 16px; margin: 0; }
-  .top { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
-  .state { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
-  .state::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--update); }
-  .state.live::before { background: var(--create); } .state.down::before { background: var(--delete); }
-  .facts { display: flex; flex-wrap: wrap; gap: 4px 28px; margin: 14px 0 22px; padding: 0; color: var(--muted); }
-  .facts div { display: flex; gap: 6px; } .facts dt { order: 2; } .facts dd { margin: 0; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
-  main { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px; padding-bottom: 40px; align-items: start; }
-  section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
-  section > .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); min-height: 57px; }
-  ol { list-style: none; margin: 0; padding: 0; max-height: 70vh; overflow: auto; }
-  li { padding: 11px 16px; border-bottom: 1px solid var(--line); } li:last-child { border: 0; }
-  .new { animation: flash 2.5s ease-out; } @keyframes flash { from { background: var(--flash); } }
-  @media (prefers-reduced-motion: reduce) { .new { animation: none; } }
-  .row { display: flex; flex-wrap: wrap; gap: 0 10px; justify-content: space-between; }
-  .kind { font-weight: 600; } .CREATE, .UNDELETE { color: var(--create); } .UPDATE { color: var(--update); } .DELETE { color: var(--delete); }
-  .row > .muted { flex: none; } .muted { color: var(--muted); font-size: 13px; }
-  .fields { overflow-wrap: anywhere; font-size: 14px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-  .scroll { overflow: auto; max-height: 70vh; }
-  table { border-collapse: collapse; width: 100%; font-size: 14px; }
-  th { text-align: left; color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--panel); }
-  th, td { padding: 9px 16px; border-bottom: 1px solid var(--line); white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+  body { margin: 0; background: var(--page); color: var(--text); font: 400 16px/1.5 Archivo, system-ui, sans-serif; }
+  a { color: var(--link); }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+  :focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+
+  .intro { padding-top: 32px; padding-bottom: 28px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 32px; align-items: end; }
+  h1 { font-size: clamp(30px, 4.6vw, 52px); line-height: 1.04; font-weight: 700; font-stretch: 112%; letter-spacing: -.02em; margin: 0; text-wrap: balance; }
+  .intro p { margin: 0; max-width: 62ch; color: var(--muted); grid-column: 1; }
+  .intro a { white-space: nowrap; }
+
+  /* The crossing: the two systems side by side, joined by the wire each change travels along. */
+  .crossing { position: relative; background: linear-gradient(90deg, var(--sky) 50%, var(--slate) 50%); overflow: hidden; }
+  .crossing .wrap { display: grid; grid-template-columns: 1fr 1fr; padding-top: 30px; padding-bottom: 30px; }
+  .side { min-width: 0; color: var(--on-sky); }
+  .side + .side { color: var(--on-slate); text-align: right; }
+  .side h2 { margin: 0; font-size: clamp(20px, 3vw, 32px); line-height: 1.15; font-weight: 650; font-stretch: 105%; }
+  .side p { margin: 2px 0 0; font-variant-numeric: tabular-nums; }
+  .wire { grid-column: 1 / -1; position: relative; height: 92px; }
+  .wire::before { content: ''; position: absolute; inset: 45px 0 auto; height: 2px; background: linear-gradient(90deg, var(--on-sky) 50%, var(--on-slate) 50%); }
+  .wire i { position: absolute; top: 38px; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--on-sky); background: var(--sky); left: 0; }
+  .wire i + i { left: auto; right: 0; border-color: var(--on-slate); background: var(--slate); }
+  /* The latest change rests at the end it last reached. */
+  .packet { position: absolute; top: 46px; left: 32px; transform: translate(0, -50%); max-width: min(64%, 420px); padding: 8px 18px; border-radius: 99px;
+    background: var(--amber); color: #2b1c00; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .packet.arrived { left: calc(100% - 32px); transform: translate(-100%, -50%); }
+  .packet.moving { transition: left 1.1s cubic-bezier(.5, 0, .2, 1), transform 1.1s cubic-bezier(.5, 0, .2, 1); }
+  .packet:empty { display: none; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .last { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; font-size: 15px; }
+  .last p { margin: 0; color: var(--on-sky); overflow-wrap: anywhere; } .last p + p { color: var(--on-slate); text-align: right; }
+
+  main.wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; padding-top: 40px; padding-bottom: 40px; align-items: start; }
+  main section { min-width: 0; }
+  main h2 { font-size: 22px; line-height: 1.25; font-weight: 650; margin: 0; }
+  .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; min-height: 40px; margin-bottom: 12px; }
+  .muted { color: var(--muted); font-size: 14px; } .muted time { font-variant-numeric: tabular-nums; }
+
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { position: relative; padding: 0 0 22px 28px; }
+  li::before { content: ''; position: absolute; left: 0; top: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--muted); }
+  li::after { content: ''; position: absolute; left: 5px; top: 22px; bottom: -2px; width: 2px; background: var(--line); } li:last-child::after { display: none; }
+  li.CREATE::before, li.UNDELETE::before { background: var(--good); } li.DELETE::before { background: var(--bad); } li.UPDATE::before { background: var(--link); }
+  li.new::before { animation: land 3s ease-out; } @keyframes land { from { background: var(--amber); box-shadow: 0 0 0 7px color-mix(in srgb, var(--amber) 40%, transparent); } }
+  li strong { font-weight: 650; }
+  dl { margin: 3px 0 0; display: grid; grid-template-columns: fit-content(42%) minmax(0, 1fr); gap: 1px 12px; font-size: 15px; }
+  dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .empty { padding: 0; color: var(--muted); } .empty::before, .empty::after { display: none; }
+  #more { margin-left: 28px; }
+
   button, input, select { font: inherit; color: inherit; }
-  button { background: none; border: 1px solid var(--line); border-radius: 6px; padding: 4px 12px; cursor: pointer; }
-  button[aria-pressed=true], button.primary { background: var(--accent); border-color: var(--accent); color: var(--panel); }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .empty { padding: 28px 16px; color: var(--muted); }
-  dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); width: min(420px, 92vw); padding: 20px; }
-  dialog::backdrop { background: #0008; }
-  label { display: block; margin: 12px 0 0; font-size: 14px; color: var(--muted); }
-  input, select { width: 100%; margin-top: 4px; padding: 7px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; color: var(--text); }
-  .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
-  @media (max-width: 820px) { main { grid-template-columns: minmax(0, 1fr); } ol, .scroll { max-height: 55vh; } }
+  button { min-height: 40px; padding: 6px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--raised); cursor: pointer; font-weight: 550; }
+  button:hover { border-color: var(--link); }
+  button.primary { background: var(--slate); border-color: light-dark(#213f5e, #5b8fb5); color: var(--on-slate); }
+  .tabs { display: flex; gap: 6px; } .tabs button[aria-pressed=true] { background: var(--slate); border-color: light-dark(#213f5e, #5b8fb5); color: var(--on-slate); }
+  .scroll { overflow-x: auto; background: var(--raised); border-radius: 10px; border: 1px solid var(--line); }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; font-stretch: 94%; }
+  th { text-align: left; font-weight: 500; color: var(--muted); font-size: 14px; }
+  th, td { padding: 11px 16px; border-bottom: 1px solid var(--line); white-space: nowrap; max-width: 230px; overflow: hidden; text-overflow: ellipsis; }
+  tr:last-child td { border-bottom: 0; } td:first-child { font-weight: 600; } td.act { padding: 6px 12px; text-align: right; }
+  tr.new { animation: rowland 3s ease-out; } @keyframes rowland { from { background: color-mix(in srgb, var(--amber) 45%, transparent); } }
+  td .muted { font-weight: 400; }
+
+  form { background: var(--raised); border: 1px solid var(--line); border-left: 6px solid var(--sky); border-radius: 10px; padding: 18px 20px; margin-bottom: 14px; }
+  form h3 { margin: 0 0 12px; font-size: 18px; line-height: 1.3; font-weight: 650; overflow-wrap: anywhere; }
+  .inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  label { font-size: 14px; color: var(--muted); }
+  input, select { display: block; width: 100%; height: 42px; margin-top: 4px; padding: 0 12px; background: var(--page); color: var(--text); border: 1px solid light-dark(#8297a8, #54697c); border-radius: 8px; font-size: 16px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; } .actions p { margin: 0; flex: 1 1 200px; }
+
+  footer { border-top: 1px solid var(--line); } footer .wrap { padding-top: 20px; padding-bottom: 36px; display: flex; flex-wrap: wrap; gap: 4px 32px; font-size: 14px; color: var(--muted); }
+  footer p { margin: 0; }
+  .state { font-weight: 600; } .state.live { color: var(--good); } .state.down { color: var(--bad); }
+
+  @media (max-width: 860px) {
+    main.wrap { grid-template-columns: minmax(0, 1fr); gap: 40px; padding-top: 32px; } .intro a { order: 1; }
+    .intro { grid-template-columns: minmax(0, 1fr); padding-top: 24px; padding-bottom: 22px; }
+    .wrap { padding-left: 18px; padding-right: 18px; }
+    .crossing .wrap { padding-top: 22px; padding-bottom: 22px; } .wire { height: 80px; } .packet { max-width: calc(100% - 64px); }
+    .side p, .last { font-size: 14px; }
+  }
+  @media (prefers-reduced-motion: reduce) { li.new::before, tr.new { animation: none; } .packet.moving { transition: none; } }
 </style>
 </head>
 <body>
-<header>
-  <div class="top"><h1>Salesforce to Postgres</h1><span class="state" id="state" role="status">Connecting</span></div>
-  <dl class="facts" id="facts"></dl>
+<header class="wrap intro">
+  <h1>Salesforce to Postgres, live</h1>
+  <a href="https://github.com/J-Baka/salesforce-postgres-sync">Read the code on GitHub</a>
+  <p>When a record changes in Salesforce, this copies it to a Postgres database about a second later. If the connection drops, it picks up where it left off.</p>
 </header>
-<main>
+
+<section class="crossing" aria-label="Latest change">
+  <div class="wrap">
+    <div class="side"><h2>Salesforce</h2><p id="sf-note">&nbsp;</p></div>
+    <div class="side"><h2>Postgres</h2><p id="pg-note">&nbsp;</p></div>
+    <div class="wire" id="wire" aria-hidden="true"><i></i><i></i><div class="packet" id="packet"></div></div>
+    <p class="sr" id="announce" aria-live="polite"></p>
+    <div class="last"><p id="last-what">Waiting for the first change</p><p id="last-time"></p></div>
+  </div>
+</section>
+
+<main class="wrap">
   <section aria-labelledby="feed-h">
     <div class="head"><h2 id="feed-h">Changes as they arrive</h2></div>
-    <ol id="feed"><li class="empty">No changes yet. Edit an account or contact in Salesforce and it will show up here.</li></ol>
+    <ol id="feed"><li class="empty">Nothing yet. Edit an account or contact in Salesforce and it will show up here.</li></ol>
+    <button type="button" id="more" hidden>Show older changes</button>
   </section>
   <section aria-labelledby="rec-h">
-    <div class="head"><h2 id="rec-h">Records in Postgres</h2><div id="tabs"></div></div>
-    <div class="scroll"><table><thead id="cols"></thead><tbody id="records"></tbody></table><div class="empty" id="norecords" hidden>No records yet.</div></div>
+    <div class="head"><h2 id="rec-h">Records in Postgres</h2><div class="tabs" id="tabs"></div></div>
+    <form id="form" hidden aria-labelledby="form-h">
+      <h3 id="form-h"></h3>
+      <div class="inputs">
+        <label>Field<select id="field"></select></label>
+        <label>New value<input id="value" autocomplete="off"></label>
+        <label>Edit token<input id="token" type="password" autocomplete="off" required></label>
+      </div>
+      <div class="actions"><button class="primary">Send to Salesforce</button><button type="button" id="cancel">Close</button><p class="muted" id="result" role="status"></p></div>
+    </form>
+    <div class="scroll" id="table"><table><thead id="cols"></thead><tbody id="records"></tbody></table></div>
+    <p class="muted" id="norecords" hidden>No records yet.</p>
   </section>
 </main>
-<dialog id="dialog" aria-labelledby="dlg-h"><form id="form">
-  <h2 id="dlg-h">Edit in Salesforce</h2>
-  <label>Field<select id="field"></select></label>
-  <label>New value<input id="value" autocomplete="off"></label>
-  <label>Edit token<input id="token" type="password" autocomplete="off" required></label>
-  <p class="muted" id="result" role="status"></p>
-  <div class="actions"><button type="button" id="cancel">Close</button><button class="primary">Send to Salesforce</button></div>
-</form></dialog>
+<footer><div class="wrap"><p class="state" id="state" role="status">Connecting</p><div id="facts" style="display:contents"></div></div></footer>
+
 <script>
 const $ = (id) => document.getElementById(id);
 // Text only ever goes in through textContent, so record data can't inject markup.
@@ -84,83 +151,155 @@ const COLUMNS = {
   Account: [['Name', 'Name'], ['Industry', 'Industry'], ['Phone', 'Phone'], ['BillingCity', 'City']],
   Contact: [['FirstName', 'First name'], ['LastName', 'Last name'], ['Email', 'Email'], ['Title', 'Title']],
 };
-const STATES = { live: 'Live', copying: 'Copying all records', connecting: 'Connecting', reconnecting: 'Reconnecting', starting: 'Starting', stopped: 'Stopped' };
-const HIDDEN = /^(LastModifiedDate|LastModifiedById|CreatedDate|CreatedById|OwnerId|SystemModstamp)$/;
-let entity, canEdit = false, editing, viewerDown = false, state = 'connecting';
+const PLURAL = { Account: 'Accounts', Contact: 'Contacts' };
+const STATES = { live: 'Connected to Salesforce', copying: 'Copying all records', connecting: 'Connecting to Salesforce', reconnecting: 'Reconnecting to Salesforce', starting: 'Starting', stopped: 'Stopped' };
+const VERBS = { CREATE: 'created', UPDATE: 'updated', DELETE: 'deleted', UNDELETE: 'restored' };
+const HIDDEN = /^(LastModifiedDate|LastModifiedById|CreatedDate|CreatedById|OwnerId|SystemModstamp|CleanStatus|\w*[a-z]Id)$/;
+const SHOWN = 8;
+let entity, canEdit = false, editing, viewerDown = false, state = 'connecting', showAll = false, latest = 0;
+const names = new Map(); // record ID to the name last seen for it
+const cache = {};
 
 const columns = () => COLUMNS[entity] ?? [['Name', 'Name']];
-const time = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+const nameOf = (d) => d.Name || [d.FirstName, d.LastName].filter(Boolean).join(' ');
+const label = (field) => { const t = field.replace(/__c$/, '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase(); return t[0].toUpperCase() + t.slice(1); };
+const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+function when(iso) {
+  const d = new Date(iso);
+  return d.toDateString() === new Date().toDateString() ? clock(iso) : `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${clock(iso)}`;
+}
+// Salesforce rounds its commit time down to the second, so more precision would be made up.
+function took(change) {
+  const s = Math.round((new Date(change.receivedAt) - new Date(change.committedAt)) / 1000);
+  if (s <= 1) return 'about a second';
+  if (s < 90) return `${s} seconds`;
+  return s < 5400 ? `${Math.round(s / 60)} minutes` : `${Math.round(s / 3600)} hours`;
+}
 function showState() {
-  $('state').textContent = viewerDown ? 'Dashboard disconnected' : STATES[state] ?? state;
+  $('state').textContent = viewerDown ? 'This page lost its connection and is trying again' : STATES[state] ?? state;
   $('state').className = 'state ' + (viewerDown ? 'down' : state === 'live' ? 'live' : '');
 }
+const who = (change) => (change.recordIds.length > 1 ? `${change.recordIds.length} records`
+  : names.get(change.recordIds[0]) || nameOf(change.data) || change.recordIds[0]);
+const verb = (change) => VERBS[change.changeType] ?? 'changed';
+const fieldsOf = (change) => (change.changeType === 'UPDATE' ? change.changedFields : Object.keys(change.data))
+  .filter((n) => !HIDDEN.test(n)).map((n) => [label(n), n in change.data ? String(change.data[n] ?? 'cleared') : 'long text']);
 
-function describe(change) {
-  const label = change.data.Name || [change.data.FirstName, change.data.LastName].filter(Boolean).join(' ');
-  if (change.changeType === 'UPDATE') {
-    const names = change.changedFields.filter((n) => !HIDDEN.test(n));
-    return names.map((n) => `${n}: ${n in change.data ? change.data[n] ?? '(cleared)' : '(long text)'}`).join(', ') || 'Only system fields changed';
-  }
-  if (change.changeType.startsWith('GAP_')) return 'Details read separately over REST';
-  return label || change.recordIds.join(', ');
+const packet = $('packet');
+function rest(text, arrived) { packet.className = 'packet' + (arrived ? ' arrived' : ''); packet.textContent = text; }
+/** Move the packet from one end of the wire to the other. */
+function cross(text, back = false) {
+  rest(text, back);
+  packet.getBoundingClientRect(); // apply the start position before animating away from it
+  packet.classList.add('moving');
+  packet.classList.toggle('arrived', !back);
 }
-const seen = new Set();
+function showLatest(change) {
+  if (change.id < latest) return;
+  latest = change.id;
+  $('last-what').textContent = `Saved at ${when(change.committedAt)}`;
+  $('last-time').textContent = `Stored ${took(change)} later`;
+  $('announce').textContent = `${who(change)} ${verb(change)}`;
+}
+const settle = () => { if (changes.length) rest(`${who(changes[0].change)} ${verb(changes[0].change)}`, true); };
+
+const changes = [];
 function addChange({ change, replayed }) {
-  if (seen.has(change.id)) return;
-  seen.add(change.id);
-  $('feed').querySelector('.empty')?.remove();
-  const li = el('li', replayed ? '' : 'new');
-  const head = el('div', 'row');
-  const title = el('span');
-  title.append(el('span', `kind ${change.changeType}`, change.changeType.toLowerCase().replace('_', ' ')), ` ${change.entity}`);
-  if (change.ownChange) title.append(el('span', 'muted', ' (sent from here)'));
-  const seconds = (new Date(change.receivedAt) - new Date(change.committedAt)) / 1000;
-  head.append(title, el('span', 'muted', time(change.committedAt) + (seconds >= 0 && seconds < 600 ? `, stored in ${seconds.toFixed(1)} s` : '')));
-  li.append(head, el('div', 'fields', describe(change)));
-  $('feed').prepend(li);
-  while ($('feed').children.length > 100) $('feed').lastChild.remove();
+  if (changes.some((c) => c.change.id === change.id)) return;
+  if (nameOf(change.data) && change.changeType !== 'UPDATE') names.set(change.recordIds[0], nameOf(change.data));
+  changes.unshift({ change, fresh: !replayed });
+  changes.length = Math.min(changes.length, 100);
+  soonFeed();
+  if (!replayed) { showLatest(change); cross(`${who(change)} ${verb(change)}`); }
 }
+let feedTimer;
+function soonFeed() { clearTimeout(feedTimer); feedTimer = setTimeout(drawFeed, 30); }
+function drawFeed() {
+  if (!changes.length) return;
+  $('feed').replaceChildren(...changes.slice(0, showAll ? 100 : SHOWN).map((entry) => {
+    const { change } = entry;
+    const li = el('li', change.changeType + (entry.fresh ? ' new' : ''));
+    entry.fresh = false;
+    const line = el('div');
+    line.append(el('strong', '', who(change)), ` ${verb(change)}${change.ownChange ? ' from this page' : ''}`);
+    li.append(line);
+    const fields = change.changeType === 'DELETE' ? [] : fieldsOf(change);
+    if (fields.length) {
+      const dl = el('dl');
+      for (const [k, v] of fields.slice(0, 5)) dl.append(el('dt', '', k), el('dd', '', v));
+      li.append(dl);
+      if (fields.length > 5) li.append(el('div', 'muted', `and ${fields.length - 5} more fields`));
+    } else if (change.changeType === 'UPDATE') li.append(el('div', 'muted', 'Only system fields changed'));
+    else if (change.changeType.startsWith('GAP_')) li.append(el('div', 'muted', 'Details read separately from Salesforce'));
+    li.append(el('div', 'muted', `${change.entity}, ${when(change.committedAt)}, stored ${took(change)} later`));
+    return li;
+  }));
+  $('more').hidden = changes.length <= SHOWN;
+  $('more').textContent = showAll ? 'Show fewer changes' : 'Show older changes';
+  showLatest(changes[0].change);
+  // Names load after the first events do, so fill in the resting packet, but never one on the move.
+  if (!packet.classList.contains('moving')) settle();
+}
+$('more').onclick = () => { showAll = !showAll; drawFeed(); };
 
-async function loadRecords(highlight = []) {
-  const wanted = entity;
-  const rows = await (await fetch(`/api/records/${wanted}`)).json();
-  if (wanted !== entity) return;
+function drawRecords(highlight = []) {
+  const rows = cache[entity] ?? [];
   const head = el('tr');
-  for (const [, label] of columns()) head.append(el('th', '', label));
+  for (const [, text] of columns()) head.append(el('th', '', text));
   if (canEdit) head.append(el('th', '', ''));
   $('cols').replaceChildren(head);
-  $('norecords').hidden = rows.length > 0;
+  $('norecords').hidden = rows.length > 0; $('table').hidden = rows.length === 0;
   $('records').replaceChildren(...rows.map((r) => {
     const tr = el('tr', highlight.includes(r.id) ? 'new' : '');
     for (const [name] of columns()) { const td = el('td', '', r.data[name] ?? ''); td.title = r.data[name] ?? ''; tr.append(td); }
-    if (canEdit) { const b = el('button', '', 'Edit'); b.onclick = () => openEdit(r); const td = el('td'); td.append(b); tr.append(td); }
+    if (canEdit) {
+      const b = el('button', '', 'Edit'); b.type = 'button'; b.setAttribute('aria-label', `Edit ${nameOf(r.data)}`); b.onclick = () => openEdit(r);
+      const td = el('td', 'act'); td.append(b); tr.append(td);
+    }
     return tr;
   }));
+}
+async function loadRecords(objects, highlight) {
+  await Promise.all(objects.map(async (o) => {
+    cache[o] = await (await fetch(`/api/records/${o}`)).json();
+    for (const r of cache[o]) if (nameOf(r.data)) names.set(r.id, nameOf(r.data));
+  }));
+  if (objects.includes(entity)) drawRecords(highlight);
+  drawFeed();
 }
 async function loadStatus() {
   const s = await (await fetch('/api/status')).json();
   state = s.sync.state; showState();
-  const changed = canEdit !== s.canEdit; canEdit = s.canEdit;
-  const facts = [['changes in the last hour', s.eventsLastHour], ...s.objects.map((o) => [`${o.toLowerCase()} records`, s.records[o] ?? 0]),
-    ['MB database', (s.databaseBytes / 1048576).toFixed(1)], ['reconnects', s.sync.reconnects]];
-  if (s.deadLetters) facts.push(['unreadable events', s.deadLetters]);
-  $('facts').replaceChildren(...facts.map(([k, v]) => { const d = el('div'); d.append(el('dt', '', k), el('dd', '', v)); return d; }));
+  const total = s.objects.reduce((n, o) => n + (s.records[o] ?? 0), 0);
+  $('sf-note').textContent = `${s.eventsLastHour} ${s.eventsLastHour === 1 ? 'change' : 'changes'} in the last hour`;
+  $('pg-note').textContent = `${total} ${total === 1 ? 'record' : 'records'} stored`;
+  const facts = [`Database size ${(s.databaseBytes / 1048576).toFixed(1)} MB`, `${s.sync.reconnects} reconnects since the last restart`];
+  if (s.deadLetters) facts.push(`${s.deadLetters} unreadable events set aside`);
+  $('facts').replaceChildren(...facts.map((t) => el('p', '', t)));
+  const editable = canEdit !== s.canEdit; canEdit = s.canEdit;
   if (!entity) {
     entity = s.objects[0];
     $('tabs').replaceChildren(...s.objects.map((o) => {
-      const b = el('button', '', o); b.setAttribute('aria-pressed', o === entity); b.style.marginLeft = '6px';
-      b.onclick = () => { entity = o; for (const x of $('tabs').children) x.setAttribute('aria-pressed', x === b); loadRecords(); };
+      const b = el('button', '', PLURAL[o] ?? label(o)); b.type = 'button'; b.setAttribute('aria-pressed', o === entity);
+      b.onclick = () => { entity = o; closeEdit(); for (const x of $('tabs').children) x.setAttribute('aria-pressed', x === b); drawRecords(); };
       return b;
     }));
-    await loadRecords();
-  } else if (changed) await loadRecords();
+    await loadRecords(s.objects);
+  } else if (editable) drawRecords();
 }
-let refresh; const touched = new Set();
-function soon(ids) { ids.forEach((i) => touched.add(i)); clearTimeout(refresh); refresh = setTimeout(() => { const t = [...touched]; touched.clear(); loadRecords(t).catch(() => {}); loadStatus().catch(() => {}); }, 250); }
+let refresh; const touched = new Map();
+function soon(change) {
+  if (change) for (const id of change.recordIds) touched.set(id, change.entity);
+  clearTimeout(refresh);
+  refresh = setTimeout(() => {
+    const ids = [...touched.keys()]; const objects = touched.size ? [...new Set(touched.values())] : Object.keys(cache); touched.clear();
+    loadRecords(objects, ids).catch(() => {}); loadStatus().catch(() => {});
+  }, 250);
+}
 
 const stream = new EventSource('/api/stream');
-stream.addEventListener('change', (e) => { const m = JSON.parse(e.data); addChange(m); if (!m.replayed) soon(m.change.recordIds); });
-stream.addEventListener('status', (e) => { state = JSON.parse(e.data).status.state; showState(); if (state === 'live') soon([]); });
+stream.addEventListener('change', (e) => { const m = JSON.parse(e.data); addChange(m); if (!m.replayed) soon(m.change); });
+stream.addEventListener('status', (e) => { const was = state; state = JSON.parse(e.data).status.state; showState(); if (state === 'live' && was !== 'live') soon(); });
 stream.onopen = () => { viewerDown = false; showState(); };
 stream.onerror = () => { viewerDown = true; showState(); };
 loadStatus().catch(() => {}); setInterval(() => loadStatus().catch(() => {}), 30000);
@@ -168,29 +307,34 @@ loadStatus().catch(() => {}); setInterval(() => loadStatus().catch(() => {}), 30
 const fill = () => { $('value').value = editing.data[$('field').value] ?? ''; };
 function openEdit(record) {
   editing = record; $('result').textContent = '';
-  $('field').replaceChildren(...columns().map(([name, label]) => { const o = el('option', '', label); o.value = name; return o; }));
+  $('form-h').textContent = `Edit ${nameOf(record.data)}`;
+  $('field').replaceChildren(...columns().map(([name, text]) => { const o = el('option', '', text); o.value = name; return o; }));
   $('token').value = sessionStorage.getItem('token') ?? '';
-  fill(); $('dialog').showModal(); $('value').focus();
+  fill(); $('form').hidden = false; $('value').focus();
 }
+function closeEdit() { $('form').hidden = true; editing = null; }
 $('field').onchange = fill;
-$('cancel').onclick = () => $('dialog').close();
+$('cancel').onclick = closeEdit;
 $('form').onsubmit = async (e) => {
   e.preventDefault();
-  const say = (t) => { $('result').textContent = t; };
+  const record = editing; const name = nameOf(record.data);
+  const say = (t) => { if (editing === record) $('result').textContent = t; };
   try {
     say('Sending');
     const res = await fetch('/api/edits', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${$('token').value}` },
-      body: JSON.stringify({ entity, recordId: editing.id, changes: { [$('field').value]: $('value').value || null } }) });
+      body: JSON.stringify({ entity, recordId: record.id, changes: { [$('field').value]: $('value').value || null } }) });
     const body = await res.json();
-    if (!res.ok) return say(`Not sent: ${body.error}`);
+    if (!res.ok) return say(res.status === 401 ? 'Not sent: that edit token is wrong.' : `Not sent: ${body.error}`);
     sessionStorage.setItem('token', $('token').value);
+    cross(`Edit to ${name}`, true);
     for (let i = 0; i < 30; i++) {
       await new Promise((r) => setTimeout(r, 500));
       const edit = await (await fetch(`/api/edits/${body.id}`)).json();
-      if (edit.status === 'confirmed') return say('Saved in Salesforce, and the change came back through the stream.');
-      if (edit.status === 'failed' || edit.status === 'conflict') return say(`Salesforce wasn't updated: ${edit.error}`);
+      if (edit.status === 'confirmed') return say('Saved in Salesforce, and the change came back here.');
+      if (edit.status === 'failed' || edit.status === 'conflict') { settle(); return say(`Salesforce wasn't updated: ${edit.error}`); }
     }
-    say('Sent. No change event has come back yet.');
+    settle();
+    say('Sent. No change has come back yet.');
   } catch { say("Couldn't reach the server. Try again."); }
 };
 </script>
